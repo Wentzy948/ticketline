@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>TicketLine – Achat de tickets</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: 30px auto; padding: 20px; background-color: #f9f9f9; }
+        h1 { color: #2c3e50; text-align: center; }
+        .event { background: white; border: 1px solid #ddd; padding: 15px; margin: 10px 0; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        button { background: #3498db; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; margin-top: 10px; font-size: 16px; }
+        button:hover { background: #2980b9; }
+        #result { margin-top: 30px; padding: 15px; border-radius: 8px; text-align: center; }
+        .success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        img.qr { max-width: 200px; margin-top: 15px; border: 1px solid #ccc; padding: 5px; background: white; }
+    </style>
+</head>
+<body>
+    <h1>🎟️ TicketLine – Achetez votre ticket</h1>
+
+    <h2>Événements disponibles</h2>
+    <div id="events">Chargement...</div>
+
+    <div id="result"></div>
+
+    <script>
+        // Charger les événements au démarrage
+        fetch('/events')
+            .then(res => res.json())
+            .then(events => {
+                const container = document.getElementById('events');
+                if (events.length === 0) {
+                    container.innerHTML = '<p>Aucun événement disponible.</p>';
+                    return;
+                }
+                container.innerHTML = events.map(e => `
+                    <div class="event">
+                        <strong>${e.name}</strong><br>
+                        Tickets restants : <span id="stock-${e.id}">${e.available_tickets}</span>
+                        <button onclick="buyTicket(${e.id})">Acheter un ticket</button>
+                    </div>
+                `).join('');
+            })
+            .catch(err => {
+                document.getElementById('events').innerHTML = '<p>❌ Erreur lors du chargement des événements.</p>';
+            });
+
+        // Fonction d'achat
+        async function buyTicket(eventId) {
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = '<p>⏳ Traitement en cours...</p>';
+            resultDiv.className = '';
+
+            try {
+                const res = await fetch('/buy', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ event_id: eventId })
+                });
+
+                const data = await res.json();
+
+                if (data.success) {
+                    resultDiv.className = 'success';
+                    resultDiv.innerHTML = `
+                        <h3>✅ Achat réussi !</h3>
+                        <p><strong>Code du ticket :</strong> ${data.ticket_code}</p>
+                        <img src="data:image/png;base64,${data.qr_code}" alt="QR Code" class="qr">
+                    `;
+
+                    // Mettre à jour le stock affiché
+                    const stockEl = document.getElementById(`stock-${eventId}`);
+                    if (stockEl) {
+                        const current = parseInt(stockEl.textContent);
+                        stockEl.textContent = Math.max(0, current - 1);
+                    }
+                } else {
+                    resultDiv.className = 'error';
+                    resultDiv.innerHTML = `<p>❌ ${data.error || 'Achat impossible.'}</p>`;
+                }
+            } catch (err) {
+                resultDiv.className = 'error';
+                resultDiv.innerHTML = '<p>❌ Erreur de connexion au serveur.</p>';
+            }
+        }
+    </script>
+</body>
+</html>
